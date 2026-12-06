@@ -197,19 +197,20 @@ export class Environment {
     this.roundabout = RB;
 
     // Exits from the roundabout (E, W, N)
-    this._roadStrip(35, RB.z, 40, 9, Math.PI / 2);   // east exit
-    this._roadStrip(-35, RB.z, 40, 9, Math.PI / 2);  // west exit
+    // (w runs along x, l along z — these exits run out sideways from the ring)
+    this._roadStrip(35, RB.z, 40, 9);    // +x exit: the driver's LEFT, to the U-turn
+    this._roadStrip(-35, RB.z, 40, 9);   // -x exit: driver's right, dead end
     this._roadStrip(RB.x, RB.z + 40, 9, 40);         // north exit
 
     // ===== Section 3: U-turn loop to the east =====
     // East exit road leads to a U-turn that brings you back.
     // Outbound lane at z=150 heading east, return lane at z=162 heading west.
-    this._roadStrip(70, 156, 9, 24, Math.PI / 2); // connector
+    this._roadStrip(63, 156, 22, 21); // paved bay joining both lanes to the U-turn loop
     // Semi-circle U-turn using ring road
     this._ringRoad(70, 156, 3, 9, 32);
     this._curbCylinder(70, 156, 3, 0.4);
-    this._roadStrip(35, 162, 40, 9, Math.PI / 2); // return lane
-    for (let x = 30; x < 66; x += 6) { this._cone(x, 158.5); }
+    this._roadStrip(35, 162, 40, 9); // return lane
+    for (let x = 24; x < 52; x += 6) { this._cone(x, 156); } // cones between the lanes
 
     // Start position / facing — in the left lane (world +x is the driver's left)
     this.startPos = new THREE.Vector3(2.2, 1.2, 2);
@@ -217,12 +218,65 @@ export class Environment {
 
     // Checkpoints for the lesson route, completed IN ORDER (x, z, radius).
     // The last one is back at the start, so finishing means driving the loop.
+    // `marker` is where the floating guide marker sits for that step.
     this.checkpoints = [
-      { name: 'speedbreakers', x: 0, z: 70, r: 6 },
-      { name: 'roundabout', x: 0, z: 150, r: 22 },
-      { name: 'uturn', x: 70, z: 156, r: 10 },
-      { name: 'return', x: 0, z: 8, r: 7 },
+      { name: 'speedbreakers', x: 0, z: 70, r: 6, marker: { x: 2, z: 70 } },
+      { name: 'roundabout', x: 0, z: 150, r: 22, marker: { x: 2, z: 131 } },
+      { name: 'uturn', x: 70, z: 156, r: 10, marker: { x: 70, z: 156 } },
+      { name: 'return', x: 0, z: 8, r: 7, marker: { x: 2, z: 8 } },
     ];
+
+    // ===== Road signs =====
+    // Remember: world +x is the driver's LEFT. Signs facing an approaching
+    // northbound driver are rotated by PI so they read correctly.
+    this._sign(6.5, 118, Math.PI, ['ROUNDABOUT', '\u2190  U-TURN', '1st exit left'], '#1f5fbf');
+    this._sign(21, 141, -Math.PI * 0.75, ['\u2190  U-TURN'], '#1f5fbf');
+    this._sign(-6.5, 128, Math.PI, ['\u2191  \u2192', 'DEAD END'], '#b3261e');
+    this._sign(48, 143, -Math.PI / 2, ['U-TURN AHEAD', 'go round the island'], '#1f5fbf');
+    this._sign(24, 168.5, Math.PI / 2, ['START', 'take the exit', 'back down the road'], '#2e7d32');
+  }
+
+  // A post-mounted sign with text drawn to a canvas texture
+  _sign(x, z, yaw, lines, bg) {
+    const W = 512, H = 128 + lines.length * 72;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 12;
+    g.strokeRect(14, 14, W - 28, H - 28);
+    g.fillStyle = '#ffffff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    lines.forEach((line, i) => {
+      g.font = i === 0 ? 'bold 74px system-ui, sans-serif' : '600 52px system-ui, sans-serif';
+      g.fillText(line, W / 2, 64 + 36 + i * 72 + (i === 0 ? 0 : 6));
+    });
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+
+    const sw = 3.2, sh = (sw * H) / W;
+    const group = new THREE.Group();
+    const panel = new THREE.Mesh(
+      new THREE.PlaneGeometry(sw, sh),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.25 })
+    );
+    panel.position.y = 2.2 + sh / 2;
+    group.add(panel);
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), new THREE.MeshStandardMaterial({ color: 0x8a8f98 }));
+    back.position.set(0, panel.position.y, -0.01);
+    back.rotation.y = Math.PI;
+    group.add(back);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.2 + sh, 8), new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 0.6, roughness: 0.4 }));
+    post.position.set(0, (2.2 + sh) / 2, -0.06);
+    post.castShadow = true;
+    group.add(post);
+    group.position.set(x, 0, z);
+    group.rotation.y = yaw;
+    this.scene.add(group);
   }
 
   // ---------------- Scenery ----------------

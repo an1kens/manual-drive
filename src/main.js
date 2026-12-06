@@ -87,6 +87,69 @@ vehicle.chassisBody.linearDamping = 0.04;
 vehicle.resetTo(env.startPos, env.startYaw);
 const traffic = new Traffic(scene, world, env.roundabout);
 
+// ---------------- Guide marker (next checkpoint) ----------------
+// A glowing ground ring, a tall light beam visible from far away, and a
+// bobbing chevron — so it's always obvious where the lesson wants you to go.
+const GUIDE = 0xffb703;
+const guide = new THREE.Group();
+const guideRing = new THREE.Mesh(
+  new THREE.RingGeometry(2.4, 3.0, 48),
+  new THREE.MeshBasicMaterial({ color: GUIDE, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+);
+guideRing.rotation.x = -Math.PI / 2;
+guideRing.position.y = 0.06;
+guide.add(guideRing);
+const guideBeam = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.7, 1.1, 40, 24, 1, true),
+  new THREE.MeshBasicMaterial({ color: GUIDE, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide })
+);
+guideBeam.position.y = 20;
+guide.add(guideBeam);
+const guideChevron = new THREE.Mesh(
+  new THREE.ConeGeometry(0.9, 1.6, 4),
+  new THREE.MeshBasicMaterial({ color: GUIDE })
+);
+guideChevron.rotation.x = Math.PI; // point down
+guide.add(guideChevron);
+scene.add(guide);
+
+function nextCheckpoint() {
+  if (state.finished) return null;
+  return env.checkpoints.find((cp) => !state.checkpointsDone.has(cp.name)) || null;
+}
+
+const navEl = document.getElementById('nav');
+const navArrow = document.getElementById('navArrow');
+const navDist = document.getElementById('navDist');
+const _fwd = new THREE.Vector3();
+
+function updateGuide(now) {
+  const cp = nextCheckpoint();
+  guide.visible = !!cp;
+  navEl.classList.toggle('hidden', !cp);
+  if (!cp) return;
+
+  const m = cp.marker;
+  const t = now / 1000;
+  guide.position.set(m.x, 0, m.z);
+  guideChevron.position.y = 4.2 + Math.sin(t * 3) * 0.4;
+  guideChevron.rotation.y = t * 1.5;
+  const pulse = 1 + Math.sin(t * 4) * 0.08;
+  guideRing.scale.set(pulse, pulse, 1);
+
+  // Direction arrow relative to where the car is pointing.
+  // World +x is the driver's left, so the car's right vector is (-fz, fx).
+  const p = vehicle.chassisBody.position;
+  _fwd.set(0, 0, 1).applyQuaternion(vehicle.chassisMesh.quaternion);
+  const dx = m.x - p.x, dz = m.z - p.z;
+  const ahead = dx * _fwd.x + dz * _fwd.z;
+  const right = dx * -_fwd.z + dz * _fwd.x;
+  const ang = Math.atan2(right, ahead);
+  navArrow.style.transform = `rotate(${ang}rad)`;
+  const dist = Math.hypot(dx, dz);
+  navDist.textContent = dist < 10 ? 'here' : `${Math.round(dist)} m`;
+}
+
 // ---------------- Systems ----------------
 const input = new Input();
 const drivetrain = new Drivetrain();
@@ -377,9 +440,12 @@ function updateCamera(dt) {
   const carPos = vehicle.chassisMesh.position;
   const q = vehicle.chassisMesh.quaternion;
 
+  // Top-down uses +z (north) as screen-up so the view doesn't spin
+  camera.up.set(0, state.cameraMode === 2 ? 0 : 1, state.cameraMode === 2 ? 1 : 0);
+
   if (state.cameraMode === 2) {
     // Top-down
-    camPos.set(carPos.x, carPos.y + 45, carPos.z - 0.01);
+    camPos.set(carPos.x, carPos.y + 45, carPos.z);
     camera.position.lerp(camPos, 1 - Math.pow(0.001, dt));
     camera.lookAt(carPos.x, 0, carPos.z);
     return;
@@ -461,6 +527,7 @@ function loop(now) {
     coaching(dt);
     trackLesson(now);
     updateObjectives(now);
+    updateGuide(now);
 
     // Indicator blink
     indicatorBlink += dt;
