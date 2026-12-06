@@ -433,6 +433,42 @@ document.getElementById('freeBtn').addEventListener('click', (e) => {
   finishEl.classList.add('hidden');
 });
 
+// ---------------- Flip recovery ----------------
+// If the car ends up on its side or roof (or falls out of the world), put it
+// back on its wheels where it is, facing the way it was heading.
+const FLIP_TILT = 0.45;   // car's up-vector Y below this = tipped past ~63 degrees
+const FLIP_DELAY = 1.2;   // seconds it must stay tipped before we step in
+let flippedFor = 0;
+
+function rightCar(msg) {
+  const p = vehicle.chassisBody.position;
+  const q = vehicle.chassisBody.quaternion;
+  // Heading = forward vector flattened onto the ground
+  const fx = 2 * (q.x * q.z + q.w * q.y);
+  const fz = 1 - 2 * (q.x * q.x + q.y * q.y);
+  const yaw = Math.hypot(fx, fz) > 0.1 ? Math.atan2(fx, fz) : 0;
+  vehicle.resetTo(new THREE.Vector3(p.x, 1.4, p.z), yaw);
+  flippedFor = 0;
+  hud.showCoach(msg, 2500);
+}
+
+function checkFlip(dt) {
+  const p = vehicle.chassisBody.position;
+  if (p.y < -10) {
+    // Fell out of the world — back to the start
+    vehicle.resetTo(env.startPos, env.startYaw);
+    flippedFor = 0;
+    hud.showCoach('Lost the car! Back to the start.', 2500);
+    return;
+  }
+  const q = vehicle.chassisBody.quaternion;
+  const upY = 1 - 2 * (q.x * q.x + q.z * q.z);
+  const settled = vehicle.chassisBody.velocity.length() < 4; // don't snap it mid-tumble
+  if (upY < FLIP_TILT && settled) flippedFor += dt;
+  else flippedFor = 0;
+  if (flippedFor > FLIP_DELAY) rightCar('Flipped! Back on your wheels.');
+}
+
 // ---------------- Camera ----------------
 const camTarget = new THREE.Vector3();
 const camPos = new THREE.Vector3();
@@ -520,6 +556,7 @@ function loop(now) {
     }
     if (acc > FIXED) acc = 0;
 
+    checkFlip(dt);
     traffic.update(dt);
     vehicle.sync();
     vehicle.setBrakeLights(input.brake > 0.05 || input.handbrake > 0.5);
