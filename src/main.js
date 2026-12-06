@@ -15,10 +15,16 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+// Late-afternoon palette: deep blue overhead fading to a warm, hazy horizon
+const SKY_TOP = new THREE.Color(0x3f6fb0);
+const SKY_HORIZON = new THREE.Color(0xf0c9a2);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x8fbce8);
-scene.fog = new THREE.Fog(0x8fbce8, 120, 400);
+scene.background = SKY_HORIZON.clone();
+scene.fog = new THREE.Fog(SKY_HORIZON.clone(), 140, 520);
 
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 1000);
 camera.position.set(0, 6, -10);
@@ -31,16 +37,37 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-// Lights
-const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
-sun.position.set(60, 120, 40);
+// Sky dome (gradient shader). Follows the camera so it never clips.
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(900, 32, 16),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: { top: { value: SKY_TOP }, horizon: { value: SKY_HORIZON } },
+    vertexShader: `varying vec3 vDir;
+      void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform vec3 top; uniform vec3 horizon; varying vec3 vDir;
+      void main() { float h = clamp(vDir.y, 0.0, 1.0); gl_FragColor = vec4(mix(horizon, top, pow(h, 0.55)), 1.0); }`,
+  })
+);
+sky.renderOrder = -1;
+scene.add(sky);
+
+// Lights — a low, warm sun for long shadows. The sun and its shadow camera
+// follow the car so shadows work anywhere on the course.
+const SUN_OFFSET = new THREE.Vector3(-70, 55, -45);
+const sun = new THREE.DirectionalLight(0xffd9a8, 3.0);
+sun.position.copy(SUN_OFFSET);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.left = -80; sun.shadow.camera.right = 80;
-sun.shadow.camera.top = 80; sun.shadow.camera.bottom = -80;
-sun.shadow.camera.far = 400;
+sun.shadow.camera.left = -60; sun.shadow.camera.right = 60;
+sun.shadow.camera.top = 60; sun.shadow.camera.bottom = -60;
+sun.shadow.camera.far = 250;
+sun.shadow.bias = -0.0004;
 scene.add(sun);
-scene.add(new THREE.HemisphereLight(0xbfd7ff, 0x2a3a2a, 0.7));
+scene.add(sun.target);
+scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x4d4030, 0.9));
 
 // ---------------- Physics ----------------
 const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
@@ -106,7 +133,25 @@ const state = {
   indL: false,
   indR: false,
   checkpointsDone: new Set(),
+  // Lesson stats for the end screen
+  lessonStart: null,   // set when the car first moves
+  stalls: 0,
+  harshBumps: 0,
+  assistUsed: true,    // anti-stall is on by default
+  finished: false,
+  wasStalled: false,
+  bumpCooldown: new Map(),
 };
+
+function resetLesson() {
+  state.checkpointsDone.clear();
+  state.lessonStart = null;
+  state.stalls = 0;
+  state.harshBumps = 0;
+  state.assistUsed = drivetrain.antiStall;
+  state.finished = false;
+  state.bumpCooldown.clear();
+}
 
 // ---------------- Start overlay ----------------
 const overlay = document.getElementById('overlay');
@@ -142,6 +187,8 @@ function handleEvents() {
       case 'camera': state.cameraMode = (state.cameraMode + 1) % 3; break;
       case 'assist':
         drivetrain.antiStall = !drivetrain.antiStall;
+        if (drivetrain.antiStall && state.lessonStart !== null) state.assistUsed = true;
+        if (!drivetrain.antiStall && state.lessonStart === null) state.assistUsed = false;
         hud.showCoach(drivetrain.antiStall
           ? 'Anti-stall assist ON — the car protects the engine (easier).'
           : 'Anti-stall assist OFF — full realism, you can stall it now.', 2600);
@@ -202,21 +249,49 @@ function coaching(dt) {
 }
 
 // ---------------- Objectives ----------------
-function updateObjectives() {
+const BUMP_LIMIT_KMH = 20;
+
+function trackLesson(now) {
   const p = vehicle.chassisBody.position;
-  for (const cp of env.checkpoints) {
-    if (!state.checkpointsDone.has(cp.name)) {
-      if (Math.hypot(p.x - cp.x, p.z - cp.z) < cp.r) {
-        state.checkpointsDone.add(cp.name);
-        hud.showCoach('Nice — ' + labelFor(cp.name) + ' reached!', 2200);
+  const spd = Math.abs(vehicle.speedKmh);
+
+  // Timer starts the first time the car actually moves
+  // (needs a gear + real speed, so the spawn drop doesn't start the clock)
+  if (state.lessonStart === null && drivetrain.gear !== 0 && spd > 3) state.lessonStart = now;
+
+  // Count each new stall
+  if (drivetrain.stalled && !state.wasStalled && !state.finished) state.stalls++;
+  state.wasStalled = drivetrain.stalled;
+
+  // Hitting a speedbreaker too fast
+  if (!state.finished && Math.abs(p.x) < 4.5) {
+    for (const z of env.speedbreakerZ) {
+      if (Math.abs(p.z - z) < 1.2 && spd > BUMP_LIMIT_KMH) {
+        const last = state.bumpCooldown.get(z) || 0;
+        if (now - last > 3000) {
+          state.bumpCooldown.set(z, now);
+          state.harshBumps++;
+          hud.showCoach(`Ouch — ${Math.round(spd)} km/h over a speedbreaker! Keep it under ${BUMP_LIMIT_KMH}.`, 2400);
+        }
       }
     }
+  }
+}
+
+function updateObjectives(now) {
+  const p = vehicle.chassisBody.position;
+  // Checkpoints must be reached in order
+  const next = env.checkpoints.find((cp) => !state.checkpointsDone.has(cp.name));
+  if (next && Math.hypot(p.x - next.x, p.z - next.z) < next.r) {
+    state.checkpointsDone.add(next.name);
+    if (state.checkpointsDone.size === env.checkpoints.length) finishLesson(now);
+    else hud.showCoach('Nice — ' + labelFor(next.name) + ' done!', 2200);
   }
   const steps = [
     ['speedbreakers', 'Cross the speedbreakers (slow down!)'],
     ['roundabout', 'Enter the roundabout — give way to traffic'],
     ['uturn', 'Take the U-turn'],
-    ['return', 'Return down the road'],
+    ['return', 'Drive back to the start'],
   ];
   let html = '<h4>Lesson route</h4>';
   let activeSet = false;
@@ -226,12 +301,74 @@ function updateObjectives() {
     if (!done && !activeSet) { cls = 'step active'; activeSet = true; }
     html += `<div class="${cls}">${done ? '✓ ' : '• '}${text}</div>`;
   }
+  const elapsed = state.lessonStart === null ? 0 : (state.finished ? state.finalTime : now - state.lessonStart);
+  html += `<div class="stats"><span>${fmtTime(elapsed)}</span><span>Stalls ${state.stalls}</span><span>Bumps ${state.harshBumps}</span></div>`;
   hud.setObjective(html);
 }
 
 function labelFor(name) {
   return { speedbreakers: 'Speedbreakers', roundabout: 'Roundabout', uturn: 'U-turn', return: 'Return road' }[name] || name;
 }
+
+function fmtTime(ms) {
+  const t = ms / 1000;
+  const m = Math.floor(t / 60);
+  const s = (t % 60).toFixed(1).padStart(4, '0');
+  return `${m}:${s}`;
+}
+
+function gradeFor({ stalls, harshBumps, assistUsed }) {
+  const mistakes = stalls + harshBumps;
+  if (mistakes === 0 && !assistUsed) return { grade: 'S', note: 'Flawless, with no assist. You can drive stick.' };
+  if (mistakes === 0) return { grade: 'A', note: 'Clean drive! Turn the assist off (G) to go for an S.' };
+  if (mistakes <= 2) return { grade: 'B', note: 'Solid — just a couple of slips.' };
+  if (mistakes <= 5) return { grade: 'C', note: 'Getting there. Ease the clutch out slower.' };
+  return { grade: 'D', note: 'Rough ride — but every driver starts here.' };
+}
+
+// ---------------- Finish screen ----------------
+const finishEl = document.getElementById('finish');
+
+function readBest() {
+  try { return Number(localStorage.getItem('manualDrive.bestMs')) || null; } catch { return null; }
+}
+function writeBest(ms) {
+  try { localStorage.setItem('manualDrive.bestMs', String(ms)); } catch { /* storage unavailable */ }
+}
+
+function finishLesson(now) {
+  state.finished = true;
+  state.finalTime = state.lessonStart === null ? 0 : now - state.lessonStart;
+  const { grade, note } = gradeFor(state);
+  const best = readBest();
+  const isBest = best === null || state.finalTime < best;
+  if (isBest) writeBest(state.finalTime);
+
+  document.getElementById('fGrade').textContent = grade;
+  document.getElementById('fGrade').dataset.grade = grade;
+  document.getElementById('fNote').textContent = note;
+  document.getElementById('fTime').textContent = fmtTime(state.finalTime);
+  document.getElementById('fStalls').textContent = state.stalls;
+  document.getElementById('fBumps').textContent = state.harshBumps;
+  document.getElementById('fAssist').textContent = state.assistUsed ? 'On' : 'Off';
+  document.getElementById('fBest').textContent = isBest ? 'New best!' : 'Best ' + fmtTime(best);
+  finishEl.classList.remove('hidden');
+  hud.showCoach('Lesson complete!', 2500);
+}
+
+document.getElementById('againBtn').addEventListener('click', (e) => {
+  e.currentTarget.blur(); // so Space (handbrake) doesn't re-trigger the button
+  finishEl.classList.add('hidden');
+  vehicle.resetTo(env.startPos, env.startYaw);
+  drivetrain.gear = 0;
+  drivetrain.start();
+  resetLesson();
+  hud.showCoach('Clutch in (Shift), shift to 1, a little gas, then ease the clutch out.', 4000);
+});
+document.getElementById('freeBtn').addEventListener('click', (e) => {
+  e.currentTarget.blur();
+  finishEl.classList.add('hidden');
+});
 
 // ---------------- Camera ----------------
 const camTarget = new THREE.Vector3();
@@ -322,7 +459,8 @@ function loop(now) {
     vehicle.setBrakeLights(input.brake > 0.05 || input.handbrake > 0.5);
 
     coaching(dt);
-    updateObjectives();
+    trackLesson(now);
+    updateObjectives(now);
 
     // Indicator blink
     indicatorBlink += dt;
@@ -348,6 +486,13 @@ function loop(now) {
   }
 
   updateCamera(dt);
+
+  // Keep the sun + shadow frustum centred on the car, and the sky on the camera
+  const cp = vehicle.chassisMesh.position;
+  sun.target.position.set(cp.x, 0, cp.z);
+  sun.position.set(cp.x + SUN_OFFSET.x, SUN_OFFSET.y, cp.z + SUN_OFFSET.z);
+  sky.position.copy(camera.position);
+
   renderer.render(scene, camera);
 }
 requestAnimationFrame(loop);

@@ -61,7 +61,9 @@ export class Traffic {
   constructor(scene, world, roundabout) {
     this.cars = [];
 
-    // Loop 1: circulate the roundabout (counter-clockwise)
+    // Loop 1: circulate the roundabout. World +x is the driver's LEFT (the
+    // camera looks down +z), so increasing angle here reads as CLOCKWISE on
+    // screen — correct for left-hand traffic, like the rest of the course.
     const rbPath = [];
     const R = 14;
     for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
@@ -72,12 +74,13 @@ export class Traffic {
       this.cars.push(new TrafficCar(scene, world, rbPath, 7, Math.floor((k * n) / 4), COLORS[k % COLORS.length]));
     }
 
-    // Loop 2: two cars shuttling the north exit road (oncoming practice)
+    // Loop 2: two cars shuttling the north exit road (oncoming practice).
+    // Keep left: northbound traffic uses +x (driver's left), southbound uses -x.
     const straight = [
-      { x: 2.5, z: 175 },
-      { x: 2.5, z: 128 },
-      { x: -2.5, z: 128 },
       { x: -2.5, z: 175 },
+      { x: -2.5, z: 128 },
+      { x: 2.5, z: 128 },
+      { x: 2.5, z: 175 },
     ];
     this.cars.push(new TrafficCar(scene, world, straight, 6, 0, COLORS[4]));
     this.cars.push(new TrafficCar(scene, world, straight, 6, 2, COLORS[5]));

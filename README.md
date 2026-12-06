@@ -4,7 +4,13 @@ A 3D driving simulator built to teach **manual (stick-shift) driving** with a re
 engine + clutch + gearbox model. You have to work the **clutch**, **gas**, **brake** and
 **gears** correctly or you'll stall — just like a real car.
 
-## Run it
+**▶ Play it: https://an1kens.github.io/manual-drive/**
+
+Drive the lesson route — speedbreakers, a roundabout with traffic, a U-turn and
+back to the start — and get graded on your time, stalls and how gently you took
+the speedbreakers. Turn the anti-stall assist off (`G`) to go for an **S**.
+
+## Run it locally
 
 ```bash
 npm install

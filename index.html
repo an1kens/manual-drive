@@ -110,6 +110,28 @@
         <!-- Coaching tip -->
         <div id="coach"></div>
       </div>
+
+      <!-- Lesson complete -->
+      <div id="finish" class="hidden">
+        <div class="panel finish-panel">
+          <p class="eyebrow">Lesson complete</p>
+          <div class="grade-row">
+            <div id="fGrade" class="grade">A</div>
+            <p id="fNote" class="grade-note"></p>
+          </div>
+          <div class="finish-stats">
+            <div><span id="fTime">0:00.0</span><label>Time</label></div>
+            <div><span id="fStalls">0</span><label>Stalls</label></div>
+            <div><span id="fBumps">0</span><label>Harsh bumps</label></div>
+            <div><span id="fAssist">On</span><label>Assist</label></div>
+          </div>
+          <p id="fBest" class="best"></p>
+          <div class="finish-actions">
+            <button id="againBtn">DRIVE AGAIN</button>
+            <button id="freeBtn" class="ghost">KEEP DRIVING</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <script type="module" src="/src/main.js"></script>

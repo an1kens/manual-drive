@@ -136,3 +136,55 @@ body {
   opacity: 0; transition: opacity 0.3s ease; max-width: 70vw; text-align: center;
 }
 #coach.show { opacity: 1; }
+
+/* ---------- Lesson stats (objective panel) ---------- */
+#objective .stats {
+  display: flex; gap: 12px; margin-top: 8px; padding-top: 8px;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  font-size: 12px; color: #b9c6da; font-variant-numeric: tabular-nums;
+}
+#objective .stats span:first-child { color: #fff; font-weight: 700; }
+
+/* ---------- Finish screen ---------- */
+#finish {
+  position: fixed; inset: 0; z-index: 40;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(5, 7, 12, 0.45);
+  animation: fadeIn 0.4s ease;
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.finish-panel { width: min(520px, 92vw); text-align: center; }
+.eyebrow { font-size: 12px; letter-spacing: 4px; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+.grade-row { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 14px 0 22px; }
+.grade {
+  font-size: 108px; font-weight: 900; line-height: 1;
+  background: linear-gradient(180deg, #fff 0%, var(--accent) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: pop 0.5s cubic-bezier(.2,1.6,.4,1);
+}
+.grade[data-grade="S"] { background-image: linear-gradient(180deg, #fff 0%, #5ee6ff 100%); }
+.grade[data-grade="C"], .grade[data-grade="D"] { background-image: linear-gradient(180deg, #fff 0%, #9fb0c7 100%); }
+@keyframes pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.grade-note { color: #cdd8e8; font-size: 15px; }
+.finish-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.finish-stats div {
+  background: var(--glass); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 10px 4px;
+}
+.finish-stats span { display: block; font-size: 20px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+.finish-stats label { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: #7f8ea6; }
+.best { margin: 14px 0 20px; color: var(--ok); font-weight: 700; font-size: 13px; letter-spacing: 1px; }
+.finish-actions { display: flex; gap: 10px; }
+.finish-actions button {
+  flex: 1; padding: 14px; font-size: 15px; font-weight: 800; letter-spacing: 2px; cursor: pointer;
+  border-radius: 12px; border: none; color: #05070c;
+  background: linear-gradient(90deg, var(--accent), #ff7b00);
+}
+.finish-actions button.ghost { background: var(--glass); color: #e8edf5; border: 1px solid rgba(255,255,255,0.15); }
+@media (max-width: 520px) { .finish-stats { grid-template-columns: repeat(2, 1fr); } }
+
+/* Short windows: let the start panel scroll so the button is always reachable */
+#overlay { overflow-y: auto; padding: 24px 0; }
+@media (max-height: 760px) { #overlay { align-items: flex-start; } }
+
+/* Narrow windows: the mini help collides with the route panel */
+@media (max-width: 1100px) { #minihelp { display: none; } }

@@ -10,9 +10,14 @@ export class Environment {
     this.world = world;
     this.groundMaterial = groundMaterial;
     this.speedbreakers = [];
+    this.speedbreakerZ = [];
+    this.roadRects = [];   // axis-aligned road footprints, for keeping scenery off the road
+    this.roadCircles = []; // roundabout / U-turn footprints
+    this.rand = mulberry32(20240611); // seeded so the world looks the same every run
 
     this._ground();
     this._buildCourse();
+    this._scenery();
   }
 
   _ground() {
@@ -22,10 +27,26 @@ export class Environment {
     body.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
     this.world.addBody(body);
 
-    // Grass
+    // Grass — a speckled canvas texture breaks up the flat green
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#3f5f33';
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 6000; i++) {
+      const v = this.rand();
+      g.fillStyle = `hsl(${88 + v * 30}, ${32 + v * 18}%, ${20 + this.rand() * 16}%)`;
+      g.fillRect(this.rand() * 256, this.rand() * 256, 2, 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(600, 600);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+
     const grass = new THREE.Mesh(
       new THREE.PlaneGeometry(4000, 4000),
-      new THREE.MeshStandardMaterial({ color: 0x25402a, roughness: 1 })
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 1 })
     );
     grass.rotation.x = -Math.PI / 2;
     grass.receiveShadow = true;
@@ -42,6 +63,8 @@ export class Environment {
     m.position.set(x, 0.02, z);
     m.receiveShadow = true;
     this.scene.add(m);
+    const [hx, hz] = rot ? [l / 2, w / 2] : [w / 2, l / 2];
+    this.roadRects.push({ x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz });
     return m;
   }
 
@@ -64,7 +87,9 @@ export class Environment {
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: ROAD_COLOR, roughness: 0.95, side: THREE.DoubleSide }));
     m.rotation.x = -Math.PI / 2;
     m.position.set(cx, 0.02, cz);
+    m.receiveShadow = true;
     this.scene.add(m);
+    this.roadCircles.push({ x: cx, z: cz, r: rOuter });
   }
 
   _speedbreaker(x, z, width = 9) {
@@ -98,6 +123,7 @@ export class Environment {
       this.scene.add(stripe);
     }
     this.speedbreakers.push(body);
+    this.speedbreakerZ.push(z);
   }
 
   _curbCylinder(cx, cz, radius, height = 0.4) {
@@ -151,6 +177,14 @@ export class Environment {
     this._speedbreaker(0, 50);
     this._speedbreaker(0, 66);
 
+    // Solid edge lines
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, emissive: 0x1a1a1a });
+    for (const ex of [-4.0, 4.0]) {
+      const line = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 128), edgeMat);
+      line.position.set(ex, 0.035, 60);
+      this.scene.add(line);
+    }
+
     // Roadside cones to mark the lane
     for (let z = 5; z < 120; z += 10) {
       this._cone(4.2, z); this._cone(-4.2, z);
@@ -177,16 +211,149 @@ export class Environment {
     this._roadStrip(35, 162, 40, 9, Math.PI / 2); // return lane
     for (let x = 30; x < 66; x += 6) { this._cone(x, 158.5); }
 
-    // Start position / facing
-    this.startPos = new THREE.Vector3(0, 1.2, 2);
+    // Start position / facing — in the left lane (world +x is the driver's left)
+    this.startPos = new THREE.Vector3(2.2, 1.2, 2);
     this.startYaw = 0;
 
-    // Checkpoints for objectives (x,z, radius)
+    // Checkpoints for the lesson route, completed IN ORDER (x, z, radius).
+    // The last one is back at the start, so finishing means driving the loop.
     this.checkpoints = [
-      { name: 'speedbreakers', x: 0, z: 66, r: 6 },
+      { name: 'speedbreakers', x: 0, z: 70, r: 6 },
       { name: 'roundabout', x: 0, z: 150, r: 22 },
       { name: 'uturn', x: 70, z: 156, r: 10 },
-      { name: 'return', x: 0, z: 162, r: 8 },
+      { name: 'return', x: 0, z: 8, r: 7 },
     ];
   }
+
+  // ---------------- Scenery ----------------
+  _isClear(x, z, margin, blocked) {
+    for (const r of this.roadRects) {
+      if (x > r.x0 - margin && x < r.x1 + margin && z > r.z0 - margin && z < r.z1 + margin) return false;
+    }
+    for (const c of this.roadCircles) {
+      if (Math.hypot(x - c.x, z - c.z) < c.r + margin) return false;
+    }
+    for (const b of blocked) {
+      if (Math.hypot(x - b.x, z - b.z) < b.r + margin * 0.5) return false;
+    }
+    return true;
+  }
+
+  _scenery() {
+    const rand = this.rand;
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    const blocked = [];
+
+    // ---- Houses & low buildings, set back from the road ----
+    const WALLS = [0xe9d8a6, 0xd9b48f, 0xcdb4db, 0xa8dadc, 0xf1e9da, 0xe5a39b, 0xb7c7a8];
+    const ROOFS = [0x8d4b3b, 0x6b3a2e, 0x4a4e69, 0x5c5552];
+    const houses = [];
+    let tries = 0;
+    while (houses.length < 60 && tries < 6000) {
+      tries++;
+      const x = -130 + rand() * 260;
+      const z = -70 + rand() * 330;
+      const w = 6 + rand() * 7, d = 6 + rand() * 7;
+      const r = Math.max(w, d) * 0.75;
+      if (!this._isClear(x, z, 14 + r, blocked)) continue;
+      const h = rand() < 0.75 ? 3.5 + rand() * 3 : 8 + rand() * 9;
+      houses.push({ x, z, w, d, h, yaw: rand() < 0.5 ? 0 : Math.PI / 2 });
+      blocked.push({ x, z, r: r + 2 });
+    }
+    const wallGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    const walls = new THREE.InstancedMesh(wallGeo, new THREE.MeshStandardMaterial({ roughness: 0.85 }), houses.length);
+    const pitched = houses.filter((b) => b.h < 8);
+    const roofGeo = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4).translate(0, 0.5, 0);
+    const roofs = new THREE.InstancedMesh(roofGeo, new THREE.MeshStandardMaterial({ roughness: 0.8, flatShading: true }), pitched.length);
+    houses.forEach((b, i) => {
+      dummy.position.set(b.x, 0, b.z);
+      dummy.rotation.set(0, b.yaw, 0);
+      dummy.scale.set(b.w, b.h, b.d);
+      dummy.updateMatrix();
+      walls.setMatrixAt(i, dummy.matrix);
+      walls.setColorAt(i, color.setHex(WALLS[Math.floor(rand() * WALLS.length)]));
+    });
+    pitched.forEach((b, i) => {
+      dummy.position.set(b.x, b.h, b.z);
+      dummy.rotation.set(0, b.yaw, 0);
+      dummy.scale.set(b.w * 1.08, 2.2 + rand() * 1.2, b.d * 1.08);
+      dummy.updateMatrix();
+      roofs.setMatrixAt(i, dummy.matrix);
+      roofs.setColorAt(i, color.setHex(ROOFS[Math.floor(rand() * ROOFS.length)]));
+    });
+    for (const m of [walls, roofs]) { m.castShadow = true; m.receiveShadow = true; this.scene.add(m); }
+
+    // ---- Trees: a mix of pines and round broadleaf trees ----
+    const trees = [];
+    tries = 0;
+    while (trees.length < 520 && tries < 30000) {
+      tries++;
+      const x = -180 + rand() * 360;
+      const z = -100 + rand() * 420;
+      if (!this._isClear(x, z, 5.5, blocked)) continue;
+      trees.push({ x, z, s: 0.75 + rand() * 0.8, pine: rand() < 0.4, yaw: rand() * Math.PI * 2 });
+      blocked.push({ x, z, r: 1.5 });
+    }
+    const pines = trees.filter((t) => t.pine);
+    const rounds = trees.filter((t) => !t.pine);
+
+    const trunkGeo = new THREE.CylinderGeometry(0.16, 0.24, 1, 6).translate(0, 0.5, 0);
+    const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x5a3d26, roughness: 1 }), trees.length);
+    const pineGeo = new THREE.ConeGeometry(1.6, 4.6, 7).translate(0, 2.3, 0);
+    const pineMesh = new THREE.InstancedMesh(pineGeo, new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), pines.length);
+    const roundGeo = new THREE.IcosahedronGeometry(1.9, 0);
+    const roundMesh = new THREE.InstancedMesh(roundGeo, new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), rounds.length);
+
+    trees.forEach((t, i) => {
+      const th = (t.pine ? 1.2 : 2.2) * t.s;
+      dummy.position.set(t.x, 0, t.z);
+      dummy.rotation.set(0, t.yaw, 0);
+      dummy.scale.set(t.s, th, t.s);
+      dummy.updateMatrix();
+      trunks.setMatrixAt(i, dummy.matrix);
+    });
+    pines.forEach((t, i) => {
+      dummy.position.set(t.x, 1.0 * t.s, t.z);
+      dummy.rotation.set(0, t.yaw, 0);
+      dummy.scale.setScalar(t.s);
+      dummy.updateMatrix();
+      pineMesh.setMatrixAt(i, dummy.matrix);
+      pineMesh.setColorAt(i, color.setHSL(0.36 + rand() * 0.05, 0.42, 0.2 + rand() * 0.08));
+    });
+    rounds.forEach((t, i) => {
+      dummy.position.set(t.x, 2.2 * t.s + 1.3 * t.s, t.z);
+      dummy.rotation.set(rand(), t.yaw, rand());
+      dummy.scale.set(t.s, t.s * (0.85 + rand() * 0.3), t.s);
+      dummy.updateMatrix();
+      roundMesh.setMatrixAt(i, dummy.matrix);
+      // Mostly green, with a few warm autumn trees for colour
+      if (rand() < 0.16) color.setHSL(0.07 + rand() * 0.05, 0.62, 0.45);
+      else color.setHSL(0.22 + rand() * 0.1, 0.48, 0.28 + rand() * 0.1);
+      roundMesh.setColorAt(i, color);
+    });
+    for (const m of [trunks, pineMesh, roundMesh]) { m.castShadow = true; this.scene.add(m); }
+
+    // ---- Distant hills, softened by the fog ----
+    const hillMat = new THREE.MeshStandardMaterial({ color: 0x55704a, roughness: 1, flatShading: true });
+    const hillGeo = new THREE.SphereGeometry(1, 18, 10);
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + rand() * 0.3;
+      const dist = 360 + rand() * 90;
+      const hill = new THREE.Mesh(hillGeo, hillMat);
+      hill.position.set(Math.cos(a) * dist, -8, 100 + Math.sin(a) * dist);
+      hill.scale.set(110 + rand() * 90, 30 + rand() * 35, 110 + rand() * 90);
+      this.scene.add(hill);
+    }
+  }
+}
+
+// Small seeded PRNG so scenery is deterministic
+function mulberry32(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
