@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Manual Drive — Learn Stick Shift</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene"></canvas>
+
+      <!-- Loading / start overlay -->
+      <div id="overlay">
+        <div class="panel">
+          <h1>MANUAL DRIVE</h1>
+          <p class="tag">Learn to drive stick shift with real clutch &amp; gearbox physics.</p>
+          <div class="cols">
+            <div>
+              <h3>Drive controls</h3>
+              <ul>
+                <li><span>W / &uarr;</span> Accelerator</li>
+                <li><span>S / &darr;</span> Brake</li>
+                <li><span>A&nbsp;D / &larr;&rarr;</span> Steer</li>
+                <li><span>Shift</span> Clutch — hold in, release to ease out</li>
+                <li><span>[ &nbsp; ]</span> Feather clutch (holds at bite point)</li>
+                <li><span>Space</span> Handbrake</li>
+              </ul>
+            </div>
+            <div>
+              <h3>Gears &amp; extras</h3>
+              <ul>
+                <li><span>E / Q</span> Shift up / down</li>
+                <li><span>1&ndash;6</span> Select gear directly</li>
+                <li><span>R</span> Reverse &nbsp; <span>0</span> Neutral</li>
+                <li><span>Z / X</span> Left / right indicator</li>
+                <li><span>L</span> Headlights &nbsp; <span>H</span> Horn</li>
+                <li><span>V</span> Camera &nbsp; <span>Enter</span> Start engine</li>
+                <li><span>G</span> Anti-stall assist (on by default)</li>
+              </ul>
+            </div>
+          </div>
+          <div class="howto">
+            <strong>How to pull away (the hard part):</strong>
+            Hold <b>Clutch</b> (Shift) &rarr; shift to <b>1</b> &rarr; give a little <b>throttle</b> (W) to ~1500 rpm
+            &rarr; let the clutch out <b>slowly</b> until the car bites and moves. Release too fast and you'll stall!
+            <br /><br />
+            <strong>How do you go "slowly" with a keyboard?</strong> Three ways &mdash;
+            (1) just <b>let go of Shift</b>: the clutch eases out gently on its own (tap Shift again to pause it);
+            (2) tap/hold <b>[</b> to let the clutch out bit by bit &mdash; it <b>stays exactly where you stop</b>, so you can sit on the bite point (<b>]</b> presses it back in);
+            (3) <b>drag the CLU bar</b> in the dashboard up/down with your mouse for precise control.
+            <br /><br />
+            <strong>Anti-stall assist is ON by default</strong> (green ASSIST light) so the car actually drives while
+            you learn — the clutch protects the engine like a driving-school car. Press <b>G</b> to switch it off for
+            true, unforgiving stall physics once you're confident.
+          </div>
+          <button id="startBtn">START ENGINE &amp; DRIVE</button>
+        </div>
+      </div>
+
+      <!-- HUD -->
+      <div id="hud" class="hidden">
+        <!-- Top-left objectives -->
+        <div id="objective"></div>
+
+        <!-- Top-right mini help -->
+        <div id="minihelp">
+          <div><b>W</b> gas · <b>S</b> brake · <b>Shift</b> clutch · <b>[ ]</b> feather clutch · <b>E/Q</b> gears · <b>Space</b> handbrake</div>
+          <div style="margin-top:4px;color:#8aa0bd;">Tip: hold <b>[</b> to let the clutch out slowly — or drag the CLU bar with your mouse.</div>
+        </div>
+
+        <!-- Dashboard -->
+        <div id="dashboard">
+          <div class="gauge-wrap">
+            <canvas id="tacho" width="240" height="240"></canvas>
+            <div class="gauge-label">RPM x1000</div>
+          </div>
+
+          <div id="centerStack">
+            <div id="gearBox">
+              <div class="gearLabel">GEAR</div>
+              <div id="gearValue">N</div>
+            </div>
+            <div id="warnings">
+              <span class="warn" id="stallWarn">STALLED</span>
+              <span class="warn" id="assistWarn">ASSIST</span>
+              <span class="warn" id="hbWarn">HANDBRAKE</span>
+              <span class="warn ind" id="indL">&#9664;</span>
+              <span class="warn ind" id="indR">&#9654;</span>
+              <span class="warn" id="lightWarn">LIGHTS</span>
+            </div>
+            <div id="pedals">
+              <div class="pedal"><div class="bar clutch"><i id="pClutch"></i></div><label>CLU</label></div>
+              <div class="pedal"><div class="bar brake"><i id="pBrake"></i></div><label>BRK</label></div>
+              <div class="pedal"><div class="bar gas"><i id="pGas"></i></div><label>GAS</label></div>
+            </div>
+          </div>
+
+          <div class="gauge-wrap">
+            <canvas id="speedo" width="240" height="240"></canvas>
+            <div class="gauge-label">km/h</div>
+          </div>
+        </div>
+
+        <!-- Steering wheel -->
+        <div id="wheelWrap">
+          <canvas id="wheel" width="160" height="160"></canvas>
+        </div>
+
+        <!-- Coaching tip -->
+        <div id="coach"></div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

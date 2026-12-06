@@ -1,0 +1,138 @@
+:root {
+  --accent: #ffb703;
+  --danger: #ff3b30;
+  --ok: #34c759;
+  --panel: rgba(12, 16, 24, 0.82);
+  --glass: rgba(255, 255, 255, 0.06);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body, #app { width: 100%; height: 100%; overflow: hidden; }
+
+body {
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  background: #05070c;
+  color: #e8edf5;
+  user-select: none;
+}
+
+#scene { display: block; width: 100%; height: 100%; }
+
+.hidden { display: none !important; }
+
+/* ---------- Start overlay ---------- */
+#overlay {
+  position: fixed; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 20%, #16243b 0%, #05070c 70%);
+  z-index: 50;
+}
+.panel {
+  width: min(760px, 92vw);
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  padding: 32px 36px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(8px);
+}
+.panel h1 {
+  font-size: 42px; letter-spacing: 6px; font-weight: 800;
+  background: linear-gradient(90deg, var(--accent), #ff7b00);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.panel .tag { color: #9fb0c7; margin: 6px 0 22px; font-size: 15px; }
+.cols { display: flex; gap: 34px; flex-wrap: wrap; }
+.cols h3 { font-size: 13px; letter-spacing: 2px; color: var(--accent); margin-bottom: 10px; text-transform: uppercase; }
+.cols ul { list-style: none; }
+.cols li { display: flex; gap: 10px; align-items: center; margin: 7px 0; font-size: 14px; color: #cdd8e8; }
+.cols li span {
+  min-width: 74px; text-align: center; padding: 3px 8px; font-size: 12px; font-weight: 700;
+  background: var(--glass); border: 1px solid rgba(255,255,255,0.12); border-radius: 7px; color: #fff;
+}
+.howto {
+  margin: 22px 0 24px; padding: 14px 16px; font-size: 13.5px; line-height: 1.55;
+  background: rgba(255, 183, 3, 0.08); border-left: 3px solid var(--accent); border-radius: 8px; color: #e7dfc9;
+}
+.howto b { color: var(--accent); }
+#startBtn {
+  width: 100%; padding: 16px; font-size: 17px; font-weight: 800; letter-spacing: 2px;
+  color: #05070c; cursor: pointer; border: none; border-radius: 12px;
+  background: linear-gradient(90deg, var(--accent), #ff7b00);
+  transition: transform 0.1s ease, box-shadow 0.2s ease;
+  box-shadow: 0 10px 30px rgba(255, 140, 0, 0.3);
+}
+#startBtn:hover { transform: translateY(-2px); box-shadow: 0 16px 40px rgba(255, 140, 0, 0.45); }
+
+/* ---------- HUD ---------- */
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
+
+#objective {
+  position: absolute; top: 16px; left: 16px; max-width: 340px;
+  background: var(--panel); border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.5;
+}
+#objective h4 { color: var(--accent); font-size: 12px; letter-spacing: 1.5px; margin-bottom: 6px; text-transform: uppercase; }
+#objective .step { color: #9fb0c7; }
+#objective .step.done { color: var(--ok); text-decoration: line-through; }
+#objective .step.active { color: #fff; font-weight: 700; }
+
+#minihelp {
+  position: absolute; top: 16px; right: 16px;
+  background: var(--panel); border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 10px; padding: 8px 12px; font-size: 12px; color: #b9c6da;
+}
+
+#dashboard {
+  position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: flex-end; gap: 26px;
+  background: linear-gradient(180deg, rgba(10,14,22,0.4), rgba(10,14,22,0.9));
+  padding: 16px 30px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.07);
+}
+.gauge-wrap { text-align: center; }
+.gauge-label { font-size: 11px; letter-spacing: 2px; color: #7f8ea6; margin-top: 2px; }
+
+#centerStack { display: flex; flex-direction: column; align-items: center; gap: 10px; padding-bottom: 6px; }
+#gearBox {
+  text-align: center; background: #05070c; border: 2px solid rgba(255,255,255,0.12);
+  border-radius: 12px; padding: 4px 22px; min-width: 96px;
+}
+.gearLabel { font-size: 10px; letter-spacing: 3px; color: #7f8ea6; }
+#gearValue { font-size: 46px; font-weight: 800; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+
+#warnings { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; min-height: 20px; }
+.warn {
+  font-size: 10px; font-weight: 800; letter-spacing: 1px; padding: 3px 6px; border-radius: 5px;
+  background: #1a2231; color: #3a4658; border: 1px solid #232d3f;
+}
+.warn.on#stallWarn, .warn.on#hbWarn { background: var(--danger); color: #fff; border-color: var(--danger); animation: blink 0.7s infinite; }
+.warn.on#lightWarn { background: #0a84ff; color: #fff; border-color: #0a84ff; }
+.warn.on#assistWarn { background: var(--ok); color: #05070c; border-color: var(--ok); }
+.warn.ind { color: #2c3a2c; }
+.warn.ind.on { background: var(--ok); color: #05070c; border-color: var(--ok); animation: blink 0.5s infinite; }
+@keyframes blink { 50% { opacity: 0.35; } }
+
+#pedals { display: flex; gap: 14px; }
+.pedal { text-align: center; }
+.pedal .bar {
+  width: 24px; height: 74px; background: #10151f; border-radius: 6px; overflow: hidden;
+  display: flex; align-items: flex-end; border: 1px solid #202a3b;
+  pointer-events: auto; cursor: ns-resize; position: relative;
+}
+.pedal .bar:hover { border-color: var(--accent); }
+.pedal .bar i { display: block; width: 100%; height: 0%; transition: height 0.03s linear; pointer-events: none; }
+.pedal .bar.clutch i { background: #0a84ff; }
+.pedal .bar.brake i { background: var(--danger); }
+.pedal .bar.gas i { background: var(--ok); }
+.pedal label { font-size: 9px; letter-spacing: 1px; color: #7f8ea6; display: block; margin-top: 3px; }
+
+#wheelWrap { position: absolute; bottom: 18px; left: 26px; opacity: 0.92; }
+
+#coach {
+  position: absolute; bottom: 150px; left: 50%; transform: translateX(-50%);
+  background: rgba(255, 183, 3, 0.12); border: 1px solid var(--accent);
+  color: #ffe9b0; padding: 10px 18px; border-radius: 30px; font-size: 14px; font-weight: 600;
+  opacity: 0; transition: opacity 0.3s ease; max-width: 70vw; text-align: center;
+}
+#coach.show { opacity: 1; }
